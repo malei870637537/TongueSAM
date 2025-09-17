@@ -32,7 +32,7 @@ def yolo_correct_boxes(box_xy, box_wh, input_shape, image_shape, letterbox_image
 def decode_outputs(outputs, input_shape):
     grids   = []
     strides = []
-    hw      = [x.shape[-2:] for x in outputs]    
+    hw      = [x.shape[-2:] for x in outputs]
     #---------------------------------------------------#
     #   outputs输入前代表每个特征层的预测结果
     #   batch_size, 4 + 1 + num_classes, 80, 80 => batch_size, 4 + 1 + num_classes, 6400
@@ -42,15 +42,21 @@ def decode_outputs(outputs, input_shape):
     #   堆叠后为batch_size, 8400, 5 + num_classes
     #---------------------------------------------------#
     outputs = torch.cat([x.flatten(start_dim=2) for x in outputs], dim=2).permute(0, 2, 1)
+    dev = outputs.device
+    dt = outputs.dtype
     #---------------------------------------------------#
     #   获得每一个特征点属于每一个种类的概率
     #---------------------------------------------------#
     outputs[:, :, 4:] = torch.sigmoid(outputs[:, :, 4:])
-    for h, w in hw:        
+    for h, w in hw:
         #---------------------------#
         #   根据特征层的高宽生成网格点
         #---------------------------#   
-        grid_y, grid_x  = torch.meshgrid([torch.arange(h), torch.arange(w)])
+        grid_y, grid_x  = torch.meshgrid(
+            torch.arange(h, device=dev),
+            torch.arange(w, device=dev),
+            indexing='ij'
+        )
         #---------------------------#
         #   1, 6400, 2
         #   1, 1600, 2
@@ -60,7 +66,7 @@ def decode_outputs(outputs, input_shape):
         shape           = grid.shape[:2]
 
         grids.append(grid)
-        strides.append(torch.full((shape[0], shape[1], 1), input_shape[0] / h))
+        strides.append(torch.full((shape[0], shape[1], 1), input_shape[0] / h, device=dev, dtype=dt))
     #---------------------------#
     #   将网格点堆叠到一起
     #   1, 6400, 2
@@ -69,8 +75,8 @@ def decode_outputs(outputs, input_shape):
     #
     #   1, 8400, 2
     #---------------------------#
-    grids               = torch.cat(grids, dim=1).type(outputs.type())
-    strides             = torch.cat(strides, dim=1).type(outputs.type())
+    grids               = torch.cat(grids, dim=1).to(device=dev, dtype=dt)
+    strides             = torch.cat(strides, dim=1).to(device=dev, dtype=dt)
     #------------------------#
     #   根据网格点进行解码
     #------------------------#

@@ -151,9 +151,18 @@ class PromptEncoder(nn.Module):
         """
         bs = self._get_batch_size(points, boxes, masks)
         sparse_embeddings = torch.empty((bs, 0, self.embed_dim), device=self._get_device())
-        if points is not None:            
-            coords=points.to('cuda:1')
-            labels=torch.ones([points.shape[0],points.shape[1],1]).to('cuda:1')
+        if points is not None:
+            dev = self._get_device()
+            # 兼容两种传参形式：
+            # 1) (coords, labels) 元组；2) 仅 coords 张量（自动构造 labels=1）
+            if isinstance(points, (tuple, list)) and len(points) == 2:
+                coords, labels = points
+            else:
+                coords = points
+                labels = torch.ones((coords.shape[0], coords.shape[1], 1), dtype=torch.long, device=dev)
+
+            coords = coords.to(dev)
+            labels = labels.to(dev)
             point_embeddings = self._embed_points(coords, labels, pad=(boxes is None))
             sparse_embeddings = torch.cat([sparse_embeddings, point_embeddings], dim=1)
         if boxes is not None:

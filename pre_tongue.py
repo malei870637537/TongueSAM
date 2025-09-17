@@ -27,9 +27,23 @@ parser.add_argument('--img_name_suffix', type=str, default='.jpg', help='image n
 parser.add_argument('--label_id', type=int, default=1, help='label id')
 parser.add_argument('--model_type', type=str, default='vit_b', help='model type')
 parser.add_argument('--checkpoint', type=str, default='./pretrained_model/sam.pth', help='checkpoint')
-parser.add_argument('--device', type=str, default='cuda:0', help='device')
+parser.add_argument('--device', type=str, default='auto', help='device: auto/cuda/mps/cpu')
 parser.add_argument('--seed', type=int, default=2023, help='random seed')
 args = parser.parse_args()
+
+# 设备优先级：CUDA > MPS > CPU
+preferred_device = (
+    'cuda' if torch.cuda.is_available() else (
+        'mps' if hasattr(torch.backends, 'mps') and torch.backends.mps.is_available() else 'cpu'
+    )
+)
+if isinstance(args.device, str):
+    dev_lower = args.device.lower()
+    if dev_lower == 'auto':
+        args.device = preferred_device
+    elif dev_lower.startswith('cuda') and not torch.cuda.is_available():
+        # 请求了 CUDA 但不可用，则回退
+        args.device = preferred_device
 
 
 def semantic_segmentation_augmentation(image, label, rotation_range=(-90, 90)):

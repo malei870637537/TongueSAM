@@ -28,7 +28,12 @@ ts_npz_path='/home/cs/project/medsam_tongue/data/tongueset3_npz/test/'
 npz_tr_path = '/home/cs/project/medsam_tongue/data/tongue_train_npz/'
 model_type = 'vit_b'
 checkpoint = '/home/cs/project/medsam_tongue/pretrained_model/final.pth'
-device = 'cuda:1'
+# 优先使用 CUDA > MPS > CPU
+device = (
+    'cuda' if torch.cuda.is_available() else (
+        'mps' if hasattr(torch.backends, 'mps') and torch.backends.mps.is_available() else 'cpu'
+    )
+)
 model_save_path = './logs/'
 if_save=False
 if_onlytest=True

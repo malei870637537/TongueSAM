@@ -26,7 +26,13 @@ os.makedirs(save_img_emb_path, exist_ok=True)
 os.makedirs(save_gt_path, exist_ok=True)
 npz_files = sorted(os.listdir(pre_img_path))
 #%% set up the model
-sam_model = sam_model_registry[args.model_type](checkpoint=args.checkpoint).to('cuda:0')
+# 设备优先级：CUDA > MPS > CPU
+device = (
+    'cuda' if torch.cuda.is_available() else (
+        'mps' if hasattr(torch.backends, 'mps') and torch.backends.mps.is_available() else 'cpu'
+    )
+)
+sam_model = sam_model_registry[args.model_type](checkpoint=args.checkpoint).to(device)
 sam_transform = ResizeLongestSide(sam_model.image_encoder.img_size)
 
 # compute image embeddings
@@ -34,7 +40,7 @@ for name in tqdm(npz_files):
     img = np.load(join(pre_img_path, name))['img'] # (256, 256, 3)
     gt = np.load(join(pre_img_path, name))['gt']
     resize_img = sam_transform.apply_image(img)
-    resize_img_tensor = torch.as_tensor(resize_img.transpose(2, 0, 1)).to('cuda:0')
+    resize_img_tensor = torch.as_tensor(resize_img.transpose(2, 0, 1)).to(device)
     # model input: (1, 3, 1024, 1024)
     input_image = sam_model.preprocess(resize_img_tensor[None,:,:,:]) # (1, 3, 1024, 1024)
     assert input_image.shape == (1, 3, sam_model.image_encoder.img_size, sam_model.image_encoder.img_size), 'input image should be resized to 1024*1024'

@@ -16,8 +16,14 @@ from .modeling import (
     TwoWayTransformer,
 )
 
-
 def build_sam_vit_h(checkpoint=None):
+    """
+    构建 SAM（ViT-Huge 配置）。
+    参数
+    - checkpoint: 可选，权重文件路径。若提供则在构建后加载权重。
+    返回
+    - 已设置为 eval() 的 Sam 实例。
+    """
     return _build_sam(
         encoder_embed_dim=1280,
         encoder_depth=32,
@@ -31,6 +37,10 @@ build_sam = build_sam_vit_h
 
 
 def build_sam_vit_l(checkpoint=None):
+    """
+    构建 SAM（ViT-Large 配置）。
+    其余说明见 build_sam_vit_h。
+    """
     return _build_sam(
         encoder_embed_dim=1024,
         encoder_depth=24,
@@ -41,6 +51,10 @@ def build_sam_vit_l(checkpoint=None):
 
 
 def build_sam_vit_b(checkpoint=None):
+    """
+    构建 SAM（ViT-Base 配置）。
+    本项目的默认设置使用该配置（predict.py 中的 model_type='vit_b'）。
+    """
     return _build_sam(
         encoder_embed_dim=768,
         encoder_depth=12,
@@ -50,6 +64,7 @@ def build_sam_vit_b(checkpoint=None):
     )
 
 
+# 模型注册表：字符串到具体构建函数的映射，便于按名称选择主干规模
 sam_model_registry = {
     "default": build_sam_vit_h,
     "vit_h": build_sam_vit_h,
@@ -67,6 +82,11 @@ def _build_sam(
     encoder_global_attn_indexes,
     checkpoint=None,
 ):
+    """
+    实际的 SAM 组装逻辑：构建图像编码器、提示编码器与掩膜解码器，并按需加载权重。
+    - encoder_* 参数决定 ViT 编码器的规模与全局注意力层位置。
+    - checkpoint 若提供则从本地文件加载 state_dict。
+    """
     prompt_embed_dim = 256
     image_size = 1024
     vit_patch_size = 16
@@ -107,8 +127,10 @@ def _build_sam(
         pixel_mean=[123.675, 116.28, 103.53],
         pixel_std=[58.395, 57.12, 57.375],
     )
+    # 默认置为评估模式，推理时不启用梯度与 Dropout
     sam.eval()
     checkpoint = Path(checkpoint)
+    # 便捷下载：如果传入的是 Meta 官方权重名且本地不存在，交互式询问是否下载
     if checkpoint.name == "sam_vit_b_01ec64.pth" and not checkpoint.exists():
         cmd = input("Download sam_vit_b_01ec64.pth from facebook AI? [y]/n: ")
         if len(cmd) == 0 or cmd.lower() == 'y':
@@ -140,9 +162,12 @@ def _build_sam(
             )
             print(checkpoint.name, " is downloaded!")
 
-        
+    # 加载权重：若提供 checkpoint 路径则从文件读取并加载到模型
     if checkpoint is not None:
         with open(checkpoint, "rb") as f:
-            state_dict = torch.load(f)
+            try:
+                state_dict = torch.load(f, map_location="cpu", weights_only=True)
+            except TypeError:
+                state_dict = torch.load(f, map_location="cpu")
         sam.load_state_dict(state_dict)
     return sam

@@ -72,7 +72,19 @@ class YOLOX(object):
         for name, value in kwargs.items():
             setattr(self, name, value)
             self._defaults[name] = value 
-            
+        
+        # 设备选择：优先 CUDA > MPS > CPU；若传入 device，则优先使用传入值
+        if hasattr(self, 'device') and isinstance(self.device, str):
+            self.device = torch.device(self.device)
+        else:
+            self.device = torch.device(
+                'cuda' if torch.cuda.is_available() else (
+                    'mps' if hasattr(torch.backends, 'mps') and torch.backends.mps.is_available() else 'cpu'
+                )
+            )
+        # cuda 标志仅在确有 CUDA 时生效
+        self.cuda = (self.device.type == 'cuda') and bool(getattr(self, 'cuda', False))
+
         #---------------------------------------------------#
         #   获得种类和先验框的数量
         #---------------------------------------------------#
@@ -97,9 +109,7 @@ class YOLOX(object):
         image_data  = np.expand_dims(np.transpose(preprocess_input(np.array(image_data, dtype='float32')), (2, 0, 1)), 0)
 
         with torch.no_grad():
-            images = torch.from_numpy(image_data)
-            if self.cuda:
-                images = images.cuda()            
+            images = torch.from_numpy(image_data).to(self.device)
             outputs = self.net(images)                                   
             # print(torch.sum(outputs[:,4,:,:]))
             outputs = decode_outputs(outputs, self.input_shape)            
@@ -127,14 +137,19 @@ class YOLOX(object):
             return result
     def generate(self, onnx=False):
         self.net    = YoloBody(self.num_classes, self.phi)
-        device      = torch.device('cuda:1' if torch.cuda.is_available() else 'cpu')
-        self.net.load_state_dict(torch.load(self.model_path, map_location=device))
+        # 统一在 CPU 加载权重，随后迁移到目标设备
+        try:
+            state_dict = torch.load(self.model_path, map_location='cpu', weights_only=True)
+        except TypeError:
+            state_dict = torch.load(self.model_path, map_location='cpu')
+        self.net.load_state_dict(state_dict)
         self.net    = self.net.eval()
-        # print('{} model, and classes loaded.'.format(self.model_path))
         if not onnx:
-            if self.cuda:
+            if self.device.type == 'cuda' and self.cuda:
                 self.net = nn.DataParallel(self.net)
                 self.net = self.net.cuda()
+            else:
+                self.net = self.net.to(self.device)
 
     #---------------------------------------------------#
     #   检测图片
@@ -160,9 +175,7 @@ class YOLOX(object):
         image_data  = np.expand_dims(np.transpose(preprocess_input(np.array(image_data, dtype='float32')), (2, 0, 1)), 0)
 
         with torch.no_grad():
-            images = torch.from_numpy(image_data)
-            if self.cuda:
-                images = images.cuda()
+            images = torch.from_numpy(image_data).to(self.device)
             #---------------------------------------------------------#
             #   将图像输入网络当中进行预测！
             #---------------------------------------------------------#
@@ -270,9 +283,7 @@ class YOLOX(object):
         image_data  = np.expand_dims(np.transpose(preprocess_input(np.array(image_data, dtype='float32')), (2, 0, 1)), 0)
 
         with torch.no_grad():
-            images = torch.from_numpy(image_data)
-            if self.cuda:
-                images = images.cuda()
+            images = torch.from_numpy(image_data).to(self.device)
             #---------------------------------------------------------#
             #   将图像输入网络当中进行预测！
             #---------------------------------------------------------#
@@ -332,9 +343,7 @@ class YOLOX(object):
         image_data  = np.expand_dims(np.transpose(preprocess_input(np.array(image_data, dtype='float32')), (2, 0, 1)), 0)
 
         with torch.no_grad():
-            images = torch.from_numpy(image_data)
-            if self.cuda:
-                images = images.cuda()
+            images = torch.from_numpy(image_data).to(self.device)
             #---------------------------------------------------------#
             #   将图像输入网络当中进行预测！
             #---------------------------------------------------------#
@@ -392,9 +401,7 @@ class YOLOX(object):
         image_data  = np.expand_dims(np.transpose(preprocess_input(np.array(image_data, dtype='float32')), (2, 0, 1)), 0)
 
         with torch.no_grad():
-            images = torch.from_numpy(image_data)
-            if self.cuda:
-                images = images.cuda()
+            images = torch.from_numpy(image_data).to(self.device)
             #---------------------------------------------------------#
             #   将图像输入网络当中进行预测！
             #---------------------------------------------------------#
@@ -478,9 +485,7 @@ class YOLOX(object):
         image_data  = np.expand_dims(np.transpose(preprocess_input(np.array(image_data, dtype='float32')), (2, 0, 1)), 0)
 
         with torch.no_grad():
-            images = torch.from_numpy(image_data)
-            if self.cuda:
-                images = images.cuda()
+            images = torch.from_numpy(image_data).to(self.device)
             #---------------------------------------------------------#
             #   将图像输入网络当中进行预测！
             #---------------------------------------------------------#
